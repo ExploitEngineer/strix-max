@@ -40,7 +40,7 @@ from openai.types.responses.response_usage import ResponseUsage
 from openai.types.shared import Reasoning
 
 from strix.agents.prompt import CACHE_POINT
-from strix.config import codex
+from strix.config import claude, codex, subscription
 from strix.config.loader import load_settings
 from strix.config.tool_call_arguments import repair_input
 from strix.config.tool_call_ids import TurnCallIdRewriter, dedupe_input
@@ -660,8 +660,19 @@ class StrixProvider(MultiProvider):
                 base_url=None,
             )
         else:
-            model = super().get_model(model_name)
-            resolved_name = model_name or llm.model or "unknown"
+            claude_model = claude.subscription_model(model_name)
+            if claude_model:
+                from strix.config.claude_model import ClaudeSubscriptionModel
+
+                # The subscription is served by Anthropic itself; no key or
+                # LLM_API_BASE of the metered route applies.
+                model = ClaudeSubscriptionModel(claude_model)
+                resolved_name = model.model
+                base_url = None
+            else:
+                model = super().get_model(model_name)
+                resolved_name = model_name or llm.model or "unknown"
+                base_url = self._override_base_url or llm.api_base
             if _routes_via_litellm(model):
                 # LiteLLM's callbacks log every reply; only a cancelled attempt
                 # (stream idle timeout, abandoned turn) escapes them.
@@ -669,7 +680,7 @@ class StrixProvider(MultiProvider):
                     model,
                     model_name=resolved_name,
                     provider=_litellm_provider(resolved_name),
-                    base_url=self._override_base_url or llm.api_base,
+                    base_url=base_url,
                     route="litellm",
                     abandoned_only=True,
                 )
@@ -678,7 +689,7 @@ class StrixProvider(MultiProvider):
                     model,
                     model_name=resolved_name,
                     provider="openai",
-                    base_url=self._override_base_url or llm.api_base,
+                    base_url=base_url,
                 )
             if llm.disable_streaming:
                 model = _NonStreamingModel(model)
@@ -743,6 +754,9 @@ def configure_sdk_model_defaults(settings: Settings) -> None:
     if codex.subscription_model(llm.model):
         return
     _configure_litellm_compatibility()
+    if claude.subscription_model(llm.model):
+        # Each request brings its own OAuth credential and endpoint.
+        return
     _configure_attribution(llm.model)
     if llm.api_key:
         set_default_openai_key(llm.api_key, use_for_tracing=False)
@@ -793,8 +807,8 @@ def resolve_effort_models(main_model: str, settings: Settings) -> list[str]:
     """
     names = settings.llm.effort_models
     for name in names:
-        # Only an unwrapped chatgpt/ model uses the subscription client.
-        if codex.auth_mode(name) != codex.auth_mode(main_model) or not (
+        # A subscription model only shares a sign-in with its own subscription.
+        if subscription.for_model(name) is not subscription.for_model(main_model) or not (
             settings.llm.api_base or _credentials_route(name) == _credentials_route(main_model)
         ):
             raise ValueError(

@@ -283,9 +283,17 @@ def is_subscription_run(report_state: Any) -> bool:
     record = getattr(report_state, "run_record", None)
     if isinstance(record, dict) and record.get("auth_mode"):
         return record.get("auth_mode") == "subscription"
-    from strix.config import codex
+    from strix.config import subscription
 
-    return codex.auth_mode(load_settings().llm.model) == "subscription"
+    return subscription.auth_mode(load_settings().llm.model) == "subscription"
+
+
+def subscription_label() -> str:
+    """The subscription the configured model is billed to, e.g. "Claude subscription"."""
+    from strix.config import subscription
+
+    plan = subscription.for_model(load_settings().llm.model)
+    return f"{plan.label} subscription" if plan else "Model subscription"
 
 
 def _int_stat(usage: dict[str, Any], key: str) -> int:
@@ -389,7 +397,7 @@ def build_live_stats_text(report_state: Any) -> Text:
     stats_text.append(sanitize_terminal_text(llm.model or "unknown"), style="white")
     if is_subscription_run(report_state):
         stats_text.append("  ·  ", style="dim white")
-        stats_text.append("ChatGPT subscription", style="#22c55e")
+        stats_text.append(subscription_label(), style="#22c55e")
     stats_text.append("\n")
     if llm.effort_models:
         stats_text.append("Sub-agent models ", style="dim")
@@ -439,7 +447,7 @@ def build_tui_stats_text(report_state: Any) -> Text:
     subscription = is_subscription_run(report_state)
     if subscription:
         stats_text.append("\n")
-        stats_text.append("ChatGPT subscription", style="#22c55e")
+        stats_text.append(subscription_label(), style="#22c55e")
 
     usage = _llm_usage(report_state)
     if usage and _int_stat(usage, "total_tokens") > 0:

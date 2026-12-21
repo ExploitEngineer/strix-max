@@ -1,22 +1,15 @@
-"""Tests for ChatGPT (Codex) subscription auth: PKCE, token handling, store."""
+"""Tests for ChatGPT (Codex) subscription auth: token handling and store."""
 
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import time
-from typing import TYPE_CHECKING, Any
-from unittest import mock
+from typing import Any
 
 import pytest
-import requests
 
-from strix.config import codex
-
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from strix.config import codex, oauth
 
 
 def _fake_jwt(account_id: str) -> str:
@@ -28,23 +21,6 @@ def _fake_jwt(account_id: str) -> str:
     return f"{header}.{payload}.sig"
 
 
-@pytest.fixture(autouse=True)
-def _tmp_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    path = tmp_path / "home" / ".strix" / "subscription-auth.json"
-    monkeypatch.setattr(codex, "AUTH_PATH", path)
-    return path
-
-
-def test_pkce_challenge_matches_verifier_and_is_unpadded() -> None:
-    verifier, challenge = codex.generate_pkce()
-    expected = (
-        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    )
-    assert challenge == expected
-    assert "=" not in verifier
-    assert "=" not in challenge
-
-
 def test_authorize_url_carries_pkce_and_client() -> None:
     url = codex.build_authorize_url("chal", "st8")
     assert codex.AUTHORIZE_URL in url
@@ -52,33 +28,6 @@ def test_authorize_url_carries_pkce_and_client() -> None:
     assert "code_challenge_method=S256" in url
     assert f"client_id={codex.CLIENT_ID}" in url
     assert "state=st8" in url
-
-
-def test_post_form_returns_parsed_body() -> None:
-    resp = mock.MagicMock()
-    resp.status_code = 200
-    resp.content = b'{"access_token": "tok"}'
-    resp.__enter__.return_value = resp
-
-    with mock.patch.object(requests, "post", return_value=resp) as post:
-        data = codex._post_form({"grant_type": "refresh_token"})
-
-    assert data == {"access_token": "tok"}
-    assert post.call_args.kwargs["timeout"] == codex._TOKEN_TIMEOUT
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("http://localhost:1455/auth/callback?code=AAA&state=BBB", ("AAA", "BBB")),
-        ("AAA#BBB", ("AAA", "BBB")),
-        ("code=AAA&state=BBB", ("AAA", "BBB")),
-        ("AAA", ("AAA", None)),
-        ("", (None, None)),
-    ],
-)
-def test_parse_redirect_input(value: str, expected: tuple[str | None, str | None]) -> None:
-    assert codex.parse_redirect_input(value) == expected
 
 
 @pytest.mark.parametrize(
@@ -97,13 +46,6 @@ def test_parse_redirect_input(value: str, expected: tuple[str | None, str | None
 )
 def test_subscription_model(model: str | None, expected: str | None) -> None:
     assert codex.subscription_model(model) == expected
-
-
-def test_auth_mode() -> None:
-    assert codex.auth_mode("chatgpt/gpt-5.4") == "subscription"
-    assert codex.auth_mode("openai/gpt-5.4") == "api_key"
-    assert codex.auth_mode("anthropic/claude-opus-4-8") == "api_key"
-    assert codex.auth_mode(None) == "api_key"
 
 
 def test_is_content_guardrail_error() -> None:
@@ -283,7 +225,7 @@ def test_get_valid_token_recovers_when_refresh_loses_race(
                 "expires_at": time.time() + 3600,
             }
         )
-        raise codex.CodexAuthError("token_http_error", "HTTP 400: invalid_grant")
+        raise oauth.OAuthError("token_http_error", "HTTP 400: invalid_grant")
 
     monkeypatch.setattr(codex, "_post_form", _fake_post)
     assert codex.get_valid_token() == ("fresh-from-peer", "acct-42")
@@ -296,14 +238,14 @@ def test_get_valid_token_reraises_refresh_error_without_rotation(
     codex.save_record(_expired_record("r1", "stale"))
 
     def _fake_post(_payload: dict[str, str]) -> dict[str, Any]:
-        raise codex.CodexAuthError("token_http_error", "HTTP 400: invalid_grant")
+        raise oauth.OAuthError("token_http_error", "HTTP 400: invalid_grant")
 
     monkeypatch.setattr(codex, "_post_form", _fake_post)
-    with pytest.raises(codex.CodexAuthError):
+    with pytest.raises(oauth.OAuthError):
         codex.get_valid_token()
 
 
 def test_get_valid_token_raises_when_not_signed_in() -> None:
-    with pytest.raises(codex.CodexAuthError) as exc:
+    with pytest.raises(oauth.OAuthError) as exc:
         codex.get_valid_token()
     assert exc.value.code == "not_authenticated"

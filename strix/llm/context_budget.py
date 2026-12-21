@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 _STRIPPABLE_PREFIXES = (
     "openai/",
     "chatgpt/",
+    "claude/",
     "litellm/",
     "any-llm/",
     "ollama/",
@@ -47,8 +48,10 @@ def _safe_get_model_info(model: str) -> dict[str, Any] | None:
 def _model_info(model: str) -> dict[str, int]:
     lookup_key = _lookup_key(model)
     # Provider-qualified ChatGPT lookups may start a synchronous device-login
-    # poll. LiteLLM keys the metadata by the underlying model slug.
-    candidates = (lookup_key,) if model.startswith("chatgpt/") else (model, lookup_key)
+    # poll, and LiteLLM has no ``claude/`` provider. It keys the metadata of
+    # both subscriptions by the underlying model slug.
+    subscription = model.startswith(("chatgpt/", "claude/"))
+    candidates = (lookup_key,) if subscription else (model, lookup_key)
     for candidate in candidates:
         info = _safe_get_model_info(candidate)
         if info is not None:

@@ -8,7 +8,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from strix.config import IntegrationSettings, codex, load_settings
+from strix.config import IntegrationSettings, load_settings, subscription
 from strix.interface.utils import (
     check_docker_connection,
     image_exists,
@@ -39,15 +39,16 @@ def validate_environment() -> None:
 
     settings = load_settings()
 
-    if codex.subscription_model(settings.llm.model):
-        if not codex.is_authenticated():
+    plan = subscription.for_model(settings.llm.model)
+    if plan is not None:
+        if not plan.is_authenticated():
             console.print(
-                f"[red]STRIX_LLM={settings.llm.model} uses your ChatGPT subscription, "
-                "but you're not signed in.[/] Run [cyan]strix auth login chatgpt[/] first."
+                f"[red]STRIX_LLM={settings.llm.model} uses your {plan.label} subscription, "
+                f"but you're not signed in.[/] Run [cyan]{plan.login_command}[/] first."
             )
             report_error("subscription_not_signed_in")
             sys.exit(1)
-        logger.info("Environment OK (ChatGPT subscription)")
+        logger.info("Environment OK (%s subscription)", plan.label)
         return
 
     if not settings.llm.model:

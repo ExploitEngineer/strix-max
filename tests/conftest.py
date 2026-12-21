@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from strix.config import oauth
 from strix.interface.tui import approval_history
 
 
@@ -26,6 +27,15 @@ def _isolate_mcp_config(
     monkeypatch.setenv("STRIX_MCP_CONFIG", str(missing))
     monkeypatch.delenv("STRIX_MCP_ONLY", raising=False)
     monkeypatch.delenv("STRIX_MCP_EXCLUDE", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_subscription_auth(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Keep the suite away from the developer's real ChatGPT/Claude sign-ins."""
+    store = tmp_path_factory.mktemp("subscription-auth") / "subscription-auth.json"
+    monkeypatch.setattr(oauth, "AUTH_PATH", store)
 
 
 @pytest.fixture(autouse=True)

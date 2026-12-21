@@ -39,6 +39,17 @@ def test_context_window_chatgpt_prefix_skips_provider_auth(
         context_budget._model_info.cache_clear()
 
 
+def test_context_window_claude_subscription_uses_anthropic_metadata() -> None:
+    context_budget._model_info.cache_clear()
+    try:
+        assert context_budget.context_window("claude/claude-sonnet-4-5") == (
+            context_budget.context_window("anthropic/claude-sonnet-4-5")
+        )
+        assert context_budget.output_limit("claude/claude-sonnet-4-5") == 64_000
+    finally:
+        context_budget._model_info.cache_clear()
+
+
 def test_context_window_unmapped_uses_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     context_budget._model_info.cache_clear()
 

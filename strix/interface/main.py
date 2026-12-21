@@ -15,7 +15,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from strix.config import codex, load_settings, persist_current
+from strix.config import load_settings, persist_current, subscription
 from strix.core.paths import RUNS_DIR_NAME, run_dir_for
 from strix.interface.cli_args import (
     FAIL_ON_SEVERITIES,
@@ -86,24 +86,28 @@ def _exception_messages(exc: BaseException) -> tuple[str, ...]:
 
 
 def _subscription_error_hint(exc: BaseException) -> str | None:
-    """Return an actionable hint for a known ChatGPT-subscription error, or None."""
-    if not codex.subscription_model(load_settings().llm.model):
+    """Return an actionable hint for a known model-subscription error, or None."""
+    plan = subscription.for_model(load_settings().llm.model)
+    if plan is None:
         return None
     joined = " ".join(_exception_messages(exc)).lower()
-    if "not supported when using codex with a chatgpt account" in joined:
+    if "not supported when using codex with a chatgpt account" in joined or (
+        plan is subscription.CLAUDE and "not_found_error" in joined
+    ):
         return (
-            "This model isn't available on your ChatGPT subscription. "
-            "Set STRIX_LLM to a model your plan includes (e.g. chatgpt/gpt-5.4)."
+            f"This model isn't available on your {plan.label} subscription. "
+            f"Set STRIX_LLM to a model your plan includes (e.g. {plan.example_model})."
         )
     if (
         "error code: 401" in joined
         or "http 401" in joined
         or "unauthorized" in joined
         or "invalid_grant" in joined
+        or "authentication_error" in joined
     ):
         return (
-            "Your ChatGPT sign-in has expired or was revoked. Sign in again:\n"
-            "  strix auth login chatgpt"
+            f"Your {plan.label} sign-in has expired or was revoked. Sign in again:\n"
+            f"  {plan.login_command}"
         )
     return None
 
