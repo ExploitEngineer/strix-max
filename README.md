@@ -319,18 +319,6 @@ export STRIX_LLM="chatgpt/gpt-5.4"   # chatgpt/<model> runs on the subscription
 strix auth status                    # show the active sign-in, or logout to forget it
 ```
 
-#### Sign in with a Claude subscription
-
-The same works with a Claude Pro/Max subscription:
-
-```bash
-strix auth login claude                    # browser sign-in; --manual on a headless machine
-export STRIX_LLM="claude/claude-opus-5-5"  # claude/<model> runs on the subscription
-strix auth logout claude                   # forget only the Claude sign-in
-```
-
-With `--manual`, open the printed URL in any browser, sign in, and paste the `code#state` Anthropic shows. Anthropic doesn't officially support Claude subscriptions outside its own apps.
-
 #### Use the managed platform: `strix cloud`
 
 Run scans on [app.strix.ai](https://app.strix.ai) from the terminal, without Docker or an LLM key:

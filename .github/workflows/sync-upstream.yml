@@ -64,7 +64,7 @@ jobs:
         env:
           # GITHUB_TOKEN may not push commits that change .github/workflows, which
           # any upstream workflow edit does; SYNC_TOKEN (Contents + Workflows
-          # write) can. See FORK.md.
+          # write) can. See .github/README.md.
           PUSH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
         run: |
           git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${BRANCH}"
@@ -85,7 +85,7 @@ jobs:
               [ -n "$file" ] && echo "- \`$file\`"
             done <<< "$CONFLICTS"
             echo
-            echo "Nothing was pushed. Resolve it locally (see FORK.md) and push; the next run then continues."
+            echo "Nothing was pushed. Resolve it locally (see the README) and push; the next run then continues."
             echo
             echo "Run: $RUN_URL"
           } > "$body_file"
